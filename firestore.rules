@@ -1,0 +1,152 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Reusable hardened primitives
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidSlug(id) {
+      return id is string && id.size() >= 1 && id.size() <= 64 && id.matches('^[a-z0-9\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    // Validation Blueprint: GameReview
+    function isValidGameReview(data, gameId, userId) {
+      return data.keys().hasAll([
+          'gameId', 'userId', 'authorName', 'authorPhoto',
+          'rating', 'comment', 'platform', 'isPublic', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'gameId', 'userId', 'authorName', 'authorPhoto',
+          'rating', 'comment', 'platform', 'isPublic', 'createdAt', 'updatedAt'
+        ])
+        && isValidSlug(data.gameId) && data.gameId == gameId
+        && isValidId(data.userId) && data.userId == userId && data.userId == request.auth.uid
+        && data.authorName is string && data.authorName.size() >= 1 && data.authorName.size() <= 60
+        && data.authorPhoto is string && data.authorPhoto.size() <= 500
+        && (data.authorPhoto == '' || data.authorPhoto.matches('^https://.*'))
+        && data.rating is int && data.rating >= 1 && data.rating <= 5
+        && data.comment is string && data.comment.size() >= 3 && data.comment.size() <= 1200
+        && data.platform is string
+        && (data.platform == 'PC' || data.platform == 'Mobile' || data.platform == 'PC & Mobile')
+        && data.isPublic is bool && data.isPublic == true
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // Validation Blueprint: GameStats
+    function isValidGameStats(data, gameId) {
+      return data.keys().hasAll(['gameId', 'downloadsCount', 'isPublic', 'updatedAt'])
+        && data.keys().hasOnly(['gameId', 'downloadsCount', 'isPublic', 'updatedAt'])
+        && isValidSlug(data.gameId) && data.gameId == gameId
+        && data.downloadsCount is int && data.downloadsCount >= 1
+        && data.isPublic is bool && data.isPublic == true
+        && data.updatedAt is timestamp;
+    }
+
+    // Validation Blueprint: UserFavorite
+    function isValidUserFavorite(data, userId, gameId) {
+      return data.keys().hasAll(['gameId', 'userId', 'addedAt'])
+        && data.keys().hasOnly(['gameId', 'userId', 'addedAt'])
+        && isValidSlug(data.gameId) && data.gameId == gameId
+        && isValidId(data.userId) && data.userId == userId && data.userId == request.auth.uid
+        && data.addedAt is timestamp;
+    }
+
+    // Public game reviews & ratings (one review per user per game)
+    match /games/{gameId}/reviews/{userId} {
+      allow get: if isValidSlug(gameId) && isValidId(userId);
+      allow list: if isValidSlug(gameId) && existing().isPublic == true;
+
+      allow create: if isVerifiedUser()
+        && isValidSlug(gameId)
+        && isValidId(userId)
+        && isValidGameReview(incoming(), gameId, userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isVerifiedUser()
+        && isValidSlug(gameId)
+        && isValidId(userId)
+        && isValidGameReview(incoming(), gameId, userId)
+        && existing().userId == request.auth.uid
+        && incoming().gameId == existing().gameId
+        && incoming().userId == existing().userId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'authorName', 'authorPhoto', 'rating', 'comment', 'platform', 'updatedAt'
+        ]);
+
+      allow delete: if isVerifiedUser()
+        && isValidSlug(gameId)
+        && isValidId(userId)
+        && existing().userId == request.auth.uid;
+    }
+
+    // Public download statistics (strict +1 increment per authenticated action)
+    match /gameStats/{gameId} {
+      allow get: if isValidSlug(gameId);
+      allow list: if existing().isPublic == true;
+
+      allow create: if isVerifiedUser()
+        && isValidSlug(gameId)
+        && isValidGameStats(incoming(), gameId)
+        && incoming().downloadsCount == 1
+        && incoming().updatedAt == request.time;
+
+      allow update: if isVerifiedUser()
+        && isValidSlug(gameId)
+        && isValidGameStats(incoming(), gameId)
+        && incoming().gameId == existing().gameId
+        && incoming().downloadsCount == existing().downloadsCount + 1
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'downloadsCount', 'updatedAt'
+        ]);
+
+      allow delete: if false;
+    }
+
+    // Private per-user favorite games library
+    match /users/{userId}/favorites/{gameId} {
+      allow get: if isSignedIn() && isValidId(userId) && isValidSlug(gameId) && request.auth.uid == userId;
+      allow list: if isSignedIn() && isValidId(userId) && request.auth.uid == userId && existing().userId == request.auth.uid;
+
+      allow create: if isVerifiedUser()
+        && isValidId(userId)
+        && isValidSlug(gameId)
+        && isValidUserFavorite(incoming(), userId, gameId)
+        && incoming().addedAt == request.time;
+
+      allow update: if false;
+
+      allow delete: if isVerifiedUser()
+        && isValidId(userId)
+        && isValidSlug(gameId)
+        && existing().userId == request.auth.uid;
+    }
+  }
+}

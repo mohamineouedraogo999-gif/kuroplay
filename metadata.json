@@ -1,0 +1,6 @@
+{
+  "name": "KuroPlay",
+  "description": "Plateforme moderne de téléchargement gratuit de jeux PC et téléphone avec vidéo de présentation, recherche rapide, classement des jeux populaires, actualités gaming, notes et commentaires de la communauté.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

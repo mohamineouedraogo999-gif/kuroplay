@@ -1,0 +1,147 @@
+{
+  "entities": {
+    "GameReview": {
+      "title": "GameReview",
+      "description": "Avis public et note d'un joueur authentifié sur un jeu du catalogue.",
+      "type": "object",
+      "properties": {
+        "gameId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-z0-9\\-]+$",
+          "description": "Identifiant unique du jeu."
+        },
+        "userId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "UID Firebase de l'auteur."
+        },
+        "authorName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60,
+          "description": "Nom affiché public de l'auteur (aucune adresse e-mail)."
+        },
+        "authorPhoto": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 500,
+          "description": "URL publique HTTPS de la photo de profil ou chaîne vide."
+        },
+        "rating": {
+          "type": "number",
+          "description": "Note attribuée entre 1 et 5."
+        },
+        "comment": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 1200,
+          "description": "Commentaire détaillé du joueur."
+        },
+        "platform": {
+          "type": "string",
+          "enum": ["PC", "Mobile", "PC & Mobile"],
+          "description": "Plateforme utilisée par le joueur."
+        },
+        "isPublic": {
+          "type": "boolean",
+          "description": "Toujours vrai pour permettre la lecture publique filtrée."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Horodatage serveur de création."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Horodatage serveur de dernière modification."
+        }
+      },
+      "required": [
+        "gameId",
+        "userId",
+        "authorName",
+        "authorPhoto",
+        "rating",
+        "comment",
+        "platform",
+        "isPublic",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "GameStats": {
+      "title": "GameStats",
+      "description": "Compteur public de téléchargements enregistrés sur la plateforme.",
+      "type": "object",
+      "properties": {
+        "gameId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-z0-9\\-]+$",
+          "description": "Identifiant unique du jeu."
+        },
+        "downloadsCount": {
+          "type": "number",
+          "description": "Nombre de clics de téléchargement enregistrés (>= 1)."
+        },
+        "isPublic": {
+          "type": "boolean",
+          "description": "Toujours vrai pour le classement public."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Horodatage serveur de mise à jour."
+        }
+      },
+      "required": ["gameId", "downloadsCount", "isPublic", "updatedAt"]
+    },
+    "UserFavorite": {
+      "title": "UserFavorite",
+      "description": "Jeu sauvegardé dans la bibliothèque privée d'un utilisateur.",
+      "type": "object",
+      "properties": {
+        "gameId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-z0-9\\-]+$",
+          "description": "Identifiant unique du jeu."
+        },
+        "userId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "UID du propriétaire."
+        },
+        "addedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Horodatage serveur d'ajout."
+        }
+      },
+      "required": ["gameId", "userId", "addedAt"]
+    }
+  },
+  "firestore": {
+    "/games/{gameId}/reviews/{userId}": {
+      "schema": { "$ref": "#/entities/GameReview" },
+      "description": "Avis et notes publics indexés par jeu et auteur unique (un avis par joueur et par jeu)."
+    },
+    "/gameStats/{gameId}": {
+      "schema": { "$ref": "#/entities/GameStats" },
+      "description": "Statistiques publiques de téléchargements agrégées par jeu."
+    },
+    "/users/{userId}/favorites/{gameId}": {
+      "schema": { "$ref": "#/entities/UserFavorite" },
+      "description": "Bibliothèque privée des jeux favoris d'un utilisateur authentifié."
+    }
+  }
+}
